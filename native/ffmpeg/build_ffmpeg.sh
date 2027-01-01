@@ -125,28 +125,28 @@ fi
   --enable-protocol=pipe
 
 echo "=== Enabled decoders check ==="
-grep -E 'CONFIG_(HEVC|H264|LIBDAV1D|AV1|VP9|VP8|EAC3|TRUEHD).*_DECODER=yes' ffbuild/config.mak || true
-if grep -q 'CONFIG_AV1_MEDIACODEC_DECODER=yes' ffbuild/config.mak; then
+grep -E '^CONFIG_(HEVC|H264|LIBDAV1D|AV1|VP9|VP8|EAC3|TRUEHD).*_DECODER=yes' ffbuild/config.mak || true
+if grep -q '^CONFIG_AV1_MEDIACODEC_DECODER=yes' ffbuild/config.mak; then
   echo "ERROR: av1_mediacodec must NOT be enabled for Snapdragon 695!" >&2
   exit 1
 fi
-if ! grep -q 'CONFIG_LIBDAV1D_DECODER=yes' ffbuild/config.mak; then
+if ! grep -q '^CONFIG_LIBDAV1D_DECODER=yes' ffbuild/config.mak; then
   echo "ERROR: libdav1d decoder must be enabled!" >&2
   exit 1
 fi
 
 echo "=== Enabled demuxers check ==="
-grep -E 'CONFIG_.*_DEMUXER=yes' ffbuild/config.mak
+grep -E '^CONFIG_.*_DEMUXER=yes' ffbuild/config.mak
 
 echo "=== Verifying zero encoders and zero muxers ==="
-if grep -q '_ENCODER=yes' ffbuild/config.mak; then
+if grep -q '^CONFIG_.*_ENCODER=yes' ffbuild/config.mak; then
   echo "ERROR: Unexpected encoder enabled!" >&2
-  grep '_ENCODER=yes' ffbuild/config.mak >&2
+  grep '^CONFIG_.*_ENCODER=yes' ffbuild/config.mak >&2
   exit 1
 fi
-if grep -q '_MUXER=yes' ffbuild/config.mak; then
+if grep -q '^CONFIG_.*_MUXER=yes' ffbuild/config.mak; then
   echo "ERROR: Unexpected muxer enabled!" >&2
-  grep '_MUXER=yes' ffbuild/config.mak >&2
+  grep '^CONFIG_.*_MUXER=yes' ffbuild/config.mak >&2
   exit 1
 fi
 
