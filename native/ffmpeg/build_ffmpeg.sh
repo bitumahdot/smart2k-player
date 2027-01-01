@@ -165,6 +165,7 @@ popd >/dev/null
 # Note: Only FFmpeg's own components + dav1d live here; never combined with core/render/upscale.
 "${CC}" -shared -o "${OUT_DIR}/libffmpeg.so" \
   -Wl,-soname,libffmpeg.so \
+  -Wl,-Bsymbolic \
   -Wl,-z,max-page-size=16384 \
   -Wl,--no-undefined \
   -Wl,--whole-archive \
