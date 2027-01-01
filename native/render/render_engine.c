@@ -19,7 +19,7 @@
 #  define RLOGE(...) do { fprintf(stderr, "[Smart2KRender ERR] " __VA_ARGS__); fputc('\n', stderr); } while (0)
 #endif
 
-/* Generated at build time from native/render/shaders/*.{vert,frag} */
+/* Generated at build time from native/render/shaders (.vert and .frag files) */
 #include "render_shaders_embedded.h"
 
 #ifndef GL_R16_EXT
