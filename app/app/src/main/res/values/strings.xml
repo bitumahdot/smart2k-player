@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Smart2K Player</string>
+    <string name="chip_sd695">SD695 • arm64</string>
+    <string name="open_video">Open Video</string>
+    <string name="native_libs_title">Native Engine Status</string>
+    <string name="native_libs_subtitle">4 independent Smart2K libs + libmpv</string>
+    <string name="videos_title">Device &amp; Recent Videos</string>
+    <string name="grant_permission">Grant Video Access</string>
+    <string name="empty_videos">No videos found yet.\nTap Open Video to pick any file from storage.</string>
+    <string name="split_compare">BEFORE | AFTER</string>
+    <string name="smart2k_btn">Smart2K</string>
+    <string name="tracks_btn">Tracks</string>
+    <string name="aspect_fit">Fit</string>
+    <string name="aspect_fill">Fill</string>
+    <string name="aspect_16_9">16:9</string>
+    <string name="aspect_zoom">Zoom</string>
+
+    <string name="sheet_title">Smart2K Engine</string>
+    <string name="sheet_subtitle">Snapdragon 695 • Adreno 619 • Pure Kotlin</string>
+    <string name="cat_render">2K RENDER ENGINE</string>
+    <string name="cat_render_desc">Independent OpenGL ES scaling, supersampling &amp; HDR tone-map</string>
+    <string name="label_supersample">Surface Supersampling</string>
+    <string name="label_tonemap">HDR10 Tone-Mapping</string>
+    <string name="cat_upscale">UPSCALE &amp; SHADERS</string>
+    <string name="cat_upscale_desc">Original bloc97/Anime4K + AMD FidelityFX CAS (optional)</string>
+    <string name="label_content_type">Content Type</string>
+    <string name="label_upscale_power">Upscale Power</string>
+    <string name="label_split_compare">Split Compare (Left: Enhanced • Right: Original)</string>
+    <string name="cat_diag">LIVE PIPELINE DIAGNOSTICS</string>
+
+    <string name="tracks_title">Audio &amp; Subtitles</string>
+    <string name="audio_tracks">Audio Tracks</string>
+    <string name="subtitle_tracks">Subtitle Tracks</string>
+    <string name="add_external_sub">Add External Subtitle (.srt / .ass)</string>
+    <string name="sub_off">Disable Subtitles</string>
+</resources>

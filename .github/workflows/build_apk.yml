@@ -1,0 +1,188 @@
+name: Build Smart2K Pure Kotlin APK (arm64-v8a)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "native/**"
+      - ".github/workflows/build_apk.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "native/**"
+      - ".github/workflows/build_apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NDK_VERSION: r27c
+  ANDROID_API: "26"
+  ANDROID_ABI: arm64-v8a
+  FFMPEG_VERSION: "9.1"
+  DAV1D_VERSION: "1.6.0"
+
+jobs:
+  build-pure-kotlin-apk:
+    name: Build arm64-v8a Pure Kotlin APK (Zero Compose)
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: 1. Checkout Smart2K Player repository
+        uses: actions/checkout@v4
+
+      - name: 2. Install native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build meson pkg-config \
+            curl unzip xz-utils bzip2 python3 glslang-tools binutils
+
+      - name: 3. Setup JDK 21 (with Gradle cache)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+          cache-dependency-path: |
+            app/**/*.gradle*
+            app/gradle/wrapper/gradle-wrapper.properties
+
+      - name: 4. Setup Android NDK ${{ env.NDK_VERSION }}
+        id: setup-ndk
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: ${{ env.NDK_VERSION }}
+          add-to-path: false
+
+      - name: Export ANDROID_NDK_HOME
+        run: |
+          echo "ANDROID_NDK_HOME=${{ steps.setup-ndk.outputs.ndk-path }}" >> "$GITHUB_ENV"
+          echo "NDK=${{ steps.setup-ndk.outputs.ndk-path }}"
+
+      - name: 5. Verify/fetch pinned Anime4K & LiteRT 1.4.2 headers
+        run: |
+          bash native/upscale/anime4k/fetch_anime4k.sh
+          bash native/upscale/tflite/fetch_litert.sh "${{ runner.temp }}/litert_headers"
+
+      - name: 6. Cache FFmpeg & dav1d sources and static prefix
+        id: cache-ffmpeg
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/ffmpeg_work/dav1d-${{ env.DAV1D_VERSION }}.tar.bz2
+            ${{ runner.temp }}/ffmpeg_work/ffmpeg-${{ env.FFMPEG_VERSION }}.tar.xz
+            ${{ runner.temp }}/ffmpeg_work/prefix-arm64-v8a
+          key: ffmpeg-${{ env.FFMPEG_VERSION }}-dav1d-${{ env.DAV1D_VERSION }}-${{ env.NDK_VERSION }}-api${{ env.ANDROID_API }}-arm64-v8a
+
+      - name: 7. Build dav1d ${{ env.DAV1D_VERSION }} (if cache miss)
+        if: steps.cache-ffmpeg.outputs.cache-hit != 'true'
+        run: bash native/ffmpeg/build_dav1d.sh "${{ runner.temp }}/ffmpeg_work"
+
+      - name: 8. Build 4 independent Smart2K .so libs into app jniLibs/arm64-v8a
+        run: |
+          OUT_DIR="${PWD}/app/app/src/main/jniLibs/arm64-v8a"
+          mkdir -p "${OUT_DIR}"
+
+          bash native/ffmpeg/build_ffmpeg.sh "${{ runner.temp }}/ffmpeg_work" "${OUT_DIR}"
+
+          cmake -S native/core -B "${{ runner.temp }}/build_core" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="${ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI="${ANDROID_ABI}" \
+            -DANDROID_PLATFORM="android-${ANDROID_API}" \
+            -DANDROID_STL=c++_static \
+            -DSMART2K_BUILD_JNI=ON \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build "${{ runner.temp }}/build_core" -j"$(nproc)"
+          "${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" \
+            --strip-unneeded "${{ runner.temp }}/build_core/libsmart2k_core.so"
+          cp "${{ runner.temp }}/build_core/libsmart2k_core.so" "${OUT_DIR}/"
+
+          cmake -S native/render -B "${{ runner.temp }}/build_render" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="${ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI="${ANDROID_ABI}" \
+            -DANDROID_PLATFORM="android-${ANDROID_API}" \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build "${{ runner.temp }}/build_render" -j"$(nproc)"
+          "${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" \
+            --strip-unneeded "${{ runner.temp }}/build_render/libsmart2k_render.so"
+          cp "${{ runner.temp }}/build_render/libsmart2k_render.so" "${OUT_DIR}/"
+
+          cmake -S native/upscale -B "${{ runner.temp }}/build_upscale" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="${ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI="${ANDROID_ABI}" \
+            -DANDROID_PLATFORM="android-${ANDROID_API}" \
+            -DANDROID_STL=c++_static \
+            -DLITERT_HEADERS_DIR="${{ runner.temp }}/litert_headers" \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build "${{ runner.temp }}/build_upscale" -j"$(nproc)"
+          "${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" \
+            --strip-unneeded "${{ runner.temp }}/build_upscale/libsmart2k_upscale.so"
+          cp "${{ runner.temp }}/build_upscale/libsmart2k_upscale.so" "${OUT_DIR}/"
+
+          READELF="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" \
+            bash tests/validate_so.sh "${OUT_DIR}"
+
+      - name: 9. Verify ZERO Jetpack Compose dependencies & build arm64-v8a Debug APK
+        working-directory: app
+        run: |
+          chmod +x ./gradlew
+          DEPS=$(./gradlew :app:dependencies --configuration debugRuntimeClasspath --no-daemon)
+          if echo "${DEPS}" | grep -qi "androidx\.compose"; then
+            echo "ERROR: Jetpack Compose dependency detected in pure-Kotlin app!"
+            echo "${DEPS}" | grep -i "androidx\.compose"
+            exit 1
+          fi
+          echo "OK: Zero androidx.compose dependencies in debugRuntimeClasspath."
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: 10. Audit APK (arm64-v8a only, 4 Smart2K libs + libmpv + shaders)
+        run: |
+          APK="app/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "${APK}"
+          ls -lh "${APK}"
+
+          LIST=$(unzip -l "${APK}")
+          for lib in libsmart2k_core.so libffmpeg.so libsmart2k_render.so libsmart2k_upscale.so libmpv.so; do
+            echo "${LIST}" | grep -F "lib/arm64-v8a/${lib}" >/dev/null || {
+              echo "ERROR: Missing lib/arm64-v8a/${lib} in APK!"
+              exit 1
+            }
+          done
+
+          if echo "${LIST}" | grep -E "lib/(armeabi-v7a|x86|x86_64)/" >/dev/null; then
+            echo "ERROR: Non-arm64 ABI found in APK!"
+            echo "${LIST}" | grep -E "lib/(armeabi-v7a|x86|x86_64)/"
+            exit 1
+          fi
+
+          for sh in \
+            Smart2K_CAS_Light.glsl \
+            Smart2K_CAS_Balanced.glsl \
+            Smart2K_CAS_Strong.glsl \
+            Smart2K_SplitCompare_Capture.glsl \
+            Smart2K_SplitCompare_Apply.glsl \
+            Anime4K_Clamp_Highlights.glsl \
+            Anime4K_Restore_CNN_M.glsl \
+            Anime4K_Upscale_CNN_x2_S.glsl \
+            Anime4K_Upscale_CNN_x2_M.glsl; do
+            echo "${LIST}" | grep -F "assets/shaders/${sh}" >/dev/null || {
+              echo "ERROR: Missing assets/shaders/${sh} in APK!"
+              exit 1
+            }
+          done
+
+          echo "=== Verified APK native libs ==="
+          echo "${LIST}" | grep "lib/arm64-v8a/"
+          echo "=== Verified APK shaders ==="
+          echo "${LIST}" | grep "assets/shaders/"
+
+      - name: 11. Upload SINGLE arm64-v8a APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Smart2K-Player-PureKotlin-arm64-v8a-apk
+          if-no-files-found: error
+          path: app/app/build/outputs/apk/debug/app-debug.apk

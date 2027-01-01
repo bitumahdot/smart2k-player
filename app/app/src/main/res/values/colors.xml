@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="s2k_bg">#FF0B0D12</color>
+    <color name="s2k_surface">#FF141821</color>
+    <color name="s2k_surface_raised">#FF1D2330</color>
+    <color name="s2k_surface_overlay">#CC0B0D12</color>
+    <color name="s2k_stroke">#FF283042</color>
+    <color name="s2k_primary">#FF7C9CFF</color>
+    <color name="s2k_primary_soft">#267C9CFF</color>
+    <color name="s2k_emerald">#FF34D399</color>
+    <color name="s2k_emerald_soft">#2634D399</color>
+    <color name="s2k_amber">#FFF59E0B</color>
+    <color name="s2k_amber_soft">#26F59E0B</color>
+    <color name="s2k_error">#FFEF4444</color>
+    <color name="s2k_error_soft">#26EF4444</color>
+    <color name="s2k_text_primary">#FFF3F4F6</color>
+    <color name="s2k_text_secondary">#FF9CA3AF</color>
+    <color name="s2k_text_muted">#FF6B7280</color>
+    <color name="s2k_black">#FF000000</color>
+    <color name="s2k_white">#FFFFFFFF</color>
+</resources>
