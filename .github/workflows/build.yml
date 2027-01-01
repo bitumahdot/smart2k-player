@@ -1,0 +1,145 @@
+name: Build Smart2K Native Engine (arm64-v8a)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NDK_VERSION: r27c
+  ANDROID_API: "26"
+  ANDROID_ABI: arm64-v8a
+  FFMPEG_VERSION: "9.1"
+  DAV1D_VERSION: "1.6.0"
+  ANIME4K_COMMIT: 7684e9586f8dcc738af08a1cdceb024cc184f426
+
+jobs:
+  build-android-arm64:
+    name: Cross-compile 4 native .so libs (arm64-v8a)
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: 1. Checkout Smart2K Player repository
+        uses: actions/checkout@v4
+
+      - name: 2. Install build dependencies (meson, ninja, cmake, glslang)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build meson pkg-config \
+            curl unzip xz-utils bzip2 python3 glslang-tools binutils
+
+      - name: 3. Setup Android NDK ${{ env.NDK_VERSION }}
+        id: setup-ndk
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: ${{ env.NDK_VERSION }}
+          add-to-path: false
+
+      - name: Export ANDROID_NDK_HOME
+        run: |
+          echo "ANDROID_NDK_HOME=${{ steps.setup-ndk.outputs.ndk-path }}" >> "$GITHUB_ENV"
+          echo "NDK=${{ steps.setup-ndk.outputs.ndk-path }}"
+
+      - name: 4. Verify/fetch pinned upstream Anime4K source
+        run: bash native/upscale/anime4k/fetch_anime4k.sh
+
+      - name: 5. Fetch pinned LiteRT (TFLite) 1.4.2 C & GPU Delegate headers
+        run: bash native/upscale/tflite/fetch_litert.sh "${{ runner.temp }}/litert_headers"
+
+      - name: 6. Cache FFmpeg & dav1d sources and static prefix
+        id: cache-ffmpeg
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/ffmpeg_work/dav1d-${{ env.DAV1D_VERSION }}.tar.bz2
+            ${{ runner.temp }}/ffmpeg_work/ffmpeg-${{ env.FFMPEG_VERSION }}.tar.xz
+            ${{ runner.temp }}/ffmpeg_work/prefix-arm64-v8a
+          key: ffmpeg-${{ env.FFMPEG_VERSION }}-dav1d-${{ env.DAV1D_VERSION }}-${{ env.NDK_VERSION }}-api${{ env.ANDROID_API }}-arm64-v8a
+
+      - name: 7. Build dav1d ${{ env.DAV1D_VERSION }} (static, NEON asm, arm64-v8a)
+        if: steps.cache-ffmpeg.outputs.cache-hit != 'true'
+        run: bash native/ffmpeg/build_dav1d.sh "${{ runner.temp }}/ffmpeg_work"
+
+      - name: 8. Build FFmpeg ${{ env.FFMPEG_VERSION }} + dav1d -> libffmpeg.so
+        run: |
+          mkdir -p dist/arm64-v8a
+          bash native/ffmpeg/build_ffmpeg.sh "${{ runner.temp }}/ffmpeg_work" "${PWD}/dist/arm64-v8a"
+
+      - name: 9. Build libsmart2k_core.so (with JNI bridge)
+        run: |
+          cmake -S native/core -B "${{ runner.temp }}/build_core" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="${ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI="${ANDROID_ABI}" \
+            -DANDROID_PLATFORM="android-${ANDROID_API}" \
+            -DANDROID_STL=c++_static \
+            -DSMART2K_BUILD_JNI=ON \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build "${{ runner.temp }}/build_core" -j"$(nproc)"
+          "${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" \
+            --strip-unneeded "${{ runner.temp }}/build_core/libsmart2k_core.so"
+          cp "${{ runner.temp }}/build_core/libsmart2k_core.so" dist/arm64-v8a/
+
+      - name: 10. Build libsmart2k_render.so (independent OpenGL ES 3.0)
+        run: |
+          cmake -S native/render -B "${{ runner.temp }}/build_render" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="${ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI="${ANDROID_ABI}" \
+            -DANDROID_PLATFORM="android-${ANDROID_API}" \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build "${{ runner.temp }}/build_render" -j"$(nproc)"
+          "${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" \
+            --strip-unneeded "${{ runner.temp }}/build_render/libsmart2k_render.so"
+          cp "${{ runner.temp }}/build_render/libsmart2k_render.so" dist/arm64-v8a/
+
+      - name: 11. Build libsmart2k_upscale.so (Anime4K + AMD CAS + LiteRT/TFLite)
+        run: |
+          cmake -S native/upscale -B "${{ runner.temp }}/build_upscale" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="${ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI="${ANDROID_ABI}" \
+            -DANDROID_PLATFORM="android-${ANDROID_API}" \
+            -DANDROID_STL=c++_static \
+            -DLITERT_HEADERS_DIR="${{ runner.temp }}/litert_headers" \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build "${{ runner.temp }}/build_upscale" -j"$(nproc)"
+          "${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" \
+            --strip-unneeded "${{ runner.temp }}/build_upscale/libsmart2k_upscale.so"
+          cp "${{ runner.temp }}/build_upscale/libsmart2k_upscale.so" dist/arm64-v8a/
+
+      - name: 12. Run host unit tests & GLES 3.00 shader validation
+        run: |
+          gcc -std=c11 -O2 -Wall -Wextra -Werror -pthread \
+            native/core/smart2k_core.c tests/test_core.c \
+            -lm -o "${{ runner.temp }}/test_core"
+          "${{ runner.temp }}/test_core"
+
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror \
+            native/upscale/anime4k/anime4k_pipeline.cpp \
+            native/upscale/tflite/tflite_engine.cpp \
+            tests/test_anime4k_parser.cpp \
+            -ldl -o "${{ runner.temp }}/test_anime4k"
+          "${{ runner.temp }}/test_anime4k"
+
+          python3 tests/validate_shaders.py
+
+      - name: 13. Validate 4 ELF shared libraries, 16 KB alignment, dependencies, and symbols
+        run: |
+          READELF="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" \
+            bash tests/validate_so.sh dist/arm64-v8a
+          ls -lh dist/arm64-v8a
+
+      - name: 14. Upload Smart2K-Player-Android-arm64-v8a artifact (exactly 4 .so files)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Smart2K-Player-Android-arm64-v8a
+          if-no-files-found: error
+          path: |
+            dist/arm64-v8a/libsmart2k_core.so
+            dist/arm64-v8a/libffmpeg.so
+            dist/arm64-v8a/libsmart2k_render.so
+            dist/arm64-v8a/libsmart2k_upscale.so

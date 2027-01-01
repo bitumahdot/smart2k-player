@@ -1,0 +1,11 @@
+# Build outputs
+build/
+dist/
+*.o
+*.a
+*.so
+native/ffmpeg/build/
+native/upscale/tflite/litert_headers/
+__pycache__/
+*.pyc
+.DS_Store

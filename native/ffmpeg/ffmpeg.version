@@ -1,0 +1,10 @@
+FFMPEG_VERSION=9.1
+FFMPEG_URL=https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz
+FFMPEG_SHA256=1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
+
+DAV1D_VERSION=1.6.0
+DAV1D_URL=https://code.videolan.org/videolan/dav1d/-/archive/1.6.0/dav1d-1.6.0.tar.bz2
+DAV1D_SHA256=5df52713ac44bb3465aa423ff6000974a783ff09d6b0bff4099488ea30bdc061
+
+ANDROID_API=26
+ANDROID_ABI=arm64-v8a
