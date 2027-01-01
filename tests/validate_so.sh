@@ -50,12 +50,13 @@ for lib in "${LIBS[@]}"; do
   fi
 
   echo "  DT_NEEDED:"
-  "${READELF}" -d "${path}" | grep NEEDED || true
+  needed=$("${READELF}" -d "${path}" | grep NEEDED || true)
+  printf '%s\n' "${needed}"
 
   # Ensure the four libraries stay independent (never merged or hard-coupled).
   for other in "${LIBS[@]}"; do
     if [[ "${other}" != "${lib}" ]]; then
-      if "${READELF}" -d "${path}" | grep -q "Shared library: \[${other}\]"; then
+      if grep -Fq "Shared library: [${other}]" <<< "${needed}"; then
         echo "ERROR: ${lib} must stay independent of ${other}!" >&2
         exit 1
       fi
@@ -66,7 +67,7 @@ done
 check_sym() {
   local lib="$1"
   local sym="$2"
-  if ! "${READELF}" -Ws "${OUT_DIR}/${lib}" | grep -qw "${sym}"; then
+  if ! "${READELF}" --dyn-syms -W "${OUT_DIR}/${lib}" | awk '{print $8}' | grep -Fx "${sym}" >/dev/null; then
     echo "ERROR: Missing required exported symbol '${sym}' in ${lib}" >&2
     exit 1
   fi
