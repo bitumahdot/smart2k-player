@@ -12,7 +12,7 @@ import `is`.xyz.mpv.MPVLib
  */
 class Smart2KMPVView(
   context: Context,
-  attrs: AttributeSet?,
+  attrs: AttributeSet,
 ) : BaseMPVView(context, attrs) {
 
   lateinit var engine: Smart2KEngine
